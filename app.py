@@ -250,10 +250,277 @@ def required_traits(problems):
 def biological_score(row, problems, sample, salinity_class):
 
     score = 0
-
     reasons = []
 
-    matched_traits = 0
+    total_problems = 0
+    covered_problems = 0
+
+    # =====================================================
+    # 1. Low Nitrogen
+    # =====================================================
+
+    if "Low N" in problems:
+
+        total_problems += 1
+
+        if is_supported(row.get("N_Fixation")):
+
+            score += 4
+            covered_problems += 1
+
+            reasons.append(
+                "supports biological nitrogen fixation"
+            )
+
+        else:
+
+            reasons.append(
+                "does not have documented nitrogen-fixation support"
+            )
+
+
+    # =====================================================
+    # 2. Low Phosphorus
+    # =====================================================
+
+    if "Low P" in problems:
+
+        total_problems += 1
+
+        if is_supported(row.get("P_Solubilization")):
+
+            score += 4
+            covered_problems += 1
+
+            reasons.append(
+                "supports phosphate solubilization"
+            )
+
+        else:
+
+            reasons.append(
+                "does not have documented phosphate-solubilization support"
+            )
+
+
+    # =====================================================
+    # 3. Low Potassium
+    # =====================================================
+
+    if "Low K" in problems:
+
+        total_problems += 1
+
+        if is_supported(row.get("K_Mobilization")):
+
+            score += 4
+            covered_problems += 1
+
+            reasons.append(
+                "supports potassium mobilization"
+            )
+
+        else:
+
+            reasons.append(
+                "does not have documented potassium-mobilization support"
+            )
+
+
+    # =====================================================
+    # 4. High Salinity
+    # =====================================================
+
+    if "High salinity" in problems:
+
+        total_problems += 1
+
+        salt_tolerance = normalize_text(
+            row.get("Salt_Tolerance")
+        )
+
+        if salinity_class == "Very High":
+
+            if salt_tolerance in [
+                "high",
+                "very high",
+                "high/supported",
+                "supported"
+            ]:
+
+                score += 5
+                covered_problems += 1
+
+                reasons.append(
+                    "has documented high salt-tolerance support"
+                )
+
+            elif salt_tolerance in [
+                "moderate",
+                "moderate/supported"
+            ]:
+
+                score += 2
+
+                reasons.append(
+                    "has moderate salt-tolerance support, which may be insufficient for very high salinity"
+                )
+
+            else:
+
+                reasons.append(
+                    "does not have documented salt-tolerance support"
+                )
+
+        else:
+
+            if salt_tolerance in [
+                "high",
+                "very high",
+                "high/supported",
+                "supported"
+            ]:
+
+                score += 4
+                covered_problems += 1
+
+                reasons.append(
+                    "has documented salt-tolerance support"
+                )
+
+            elif salt_tolerance in [
+                "moderate",
+                "moderate/supported"
+            ]:
+
+                score += 2
+
+                reasons.append(
+                    "has moderate salt-tolerance support"
+                )
+
+            else:
+
+                reasons.append(
+                    "does not have documented salt-tolerance support"
+                )
+
+
+    # =====================================================
+    # 5. Low Organic Matter
+    # =====================================================
+
+    if "Low organic matter" in problems:
+
+        total_problems += 1
+
+        if is_supported(row.get("OM_Decomposition")):
+
+            score += 3
+            covered_problems += 1
+
+            reasons.append(
+                "has documented organic-matter related activity"
+            )
+
+        elif is_supported(row.get("PGPR")):
+
+            score += 1
+
+            reasons.append(
+                "provides general plant-growth support"
+            )
+
+        else:
+
+            reasons.append(
+                "does not have documented organic-matter activity"
+            )
+
+
+    # =====================================================
+    # 6. pH Compatibility
+    # =====================================================
+
+    pH_compatible = False
+
+    try:
+
+        pH_min = float(row["pH_min"])
+        pH_max = float(row["pH_max"])
+
+        if pH_min <= sample["pH"] <= pH_max:
+
+            score += 2
+            pH_compatible = True
+
+            reasons.append(
+                "soil pH is within the documented pH range"
+            )
+
+        else:
+
+            score -= 2
+
+            reasons.append(
+                "soil pH is outside the documented pH range"
+            )
+
+    except:
+
+        pass
+
+
+    # =====================================================
+    # 7. PGPR Support
+    # =====================================================
+
+    if is_supported(row.get("PGPR")):
+
+        score += 1
+
+        reasons.append(
+            "has plant-growth-promoting activity"
+        )
+
+
+    # =====================================================
+    # 8. Problem Coverage Bonus
+    # =====================================================
+
+    if total_problems > 0:
+
+        coverage_ratio = (
+            covered_problems / total_problems
+        )
+
+        # Additional bonus for covering multiple
+        # detected soil problems.
+
+        if coverage_ratio >= 0.75:
+
+            score += 3
+
+            reasons.append(
+                f"covers {covered_problems} of {total_problems} detected soil problems"
+            )
+
+        elif coverage_ratio >= 0.50:
+
+            score += 1.5
+
+            reasons.append(
+                f"covers {covered_problems} of {total_problems} detected soil problems"
+            )
+
+        else:
+
+            reasons.append(
+                f"covers only {covered_problems} of {total_problems} detected soil problems"
+            )
+
+
+    return score, covered_problems, reasons
 
 
     # =====================================================
@@ -630,14 +897,14 @@ if st.button(
 
     for _, row in working_kb.iterrows():
 
-        biological_score_value, matched_traits, reasons = (
-            biological_score(
-                row,
-                detected_problems,
-                sample,
-                salinity_class
-            )
-        )
+        biological_score_value, covered_problems, reasons = (
+    biological_score(
+        row,
+        detected_problems,
+        sample,
+        salinity_class
+    )
+)
 
 
         # AI similarity is supporting evidence,
@@ -687,8 +954,8 @@ if st.button(
                     ""
                 ),
 
-            "Matched_Traits":
-                matched_traits,
+            "Covered_Problems":
+                  covered_problems,
 
             "Reason":
                 "; ".join(reasons)
@@ -831,7 +1098,7 @@ if st.button(
 
         "Final_Score",
 
-        "Matched_Traits",
+        "Covered_Problems",
 
         "Main_Function",
 
